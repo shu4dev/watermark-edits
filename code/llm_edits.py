@@ -9,8 +9,9 @@ other than y_t: random and key-blind (wmsim.llm), and the key holder, which repl
 by the likeliest red candidate and skips a position with no red candidate. An edit changes only its own position's
 colour, so green counts after edits come from the memberships of y_t and the candidates.
 Detector: green count >= tau = threshold(T, gamma, alpha) with T = n scored tokens.
-Checks: null (20 fresh keys per text), budgets, inequality (2) at every position, and g at M lists against 65 536
-lists on the first 20 positions of text 0 (within 0.02).
+Checks: null (20 fresh keys per text), budgets, inequality (2) at every position, g at M lists against 65 536
+lists on the first 20 positions of text 0 (within 0.02), and candidates (exactly K per position, none equal to y_t,
+no repeats).
 Writes <out>/results/<slug>/report/{miss_rates,rho_half,ceilings,inequality2,checks}.csv, positions.npz, summary.json
 and <out>/figures/<slug>/llm_miss_rate_report.png, copied to results/figures/ and figures/.
 """
@@ -139,6 +140,8 @@ def main():
 
     gap_stats = [float(ineq[k]) for k in ("gap mean", "gap 25th percentile", "gap median", "gap 75th percentile")]
     over = max(x["edits_max"] - x["budget"] for x in rows)
+    cand_ok = float(((cand != yn[..., None]).all(-1) & (np.diff(np.sort(cand, -1), axis=-1) != 0).all(-1)).mean()
+                    ) if cand.shape[-1] == llm.K else 0.0
     checks = [
         {"check": "null", "statement": f"95 % interval of the flag rate on {nul['trials']} key-independent trials "
                                        f"not above alpha", "value": nul["flag_rate"], "reference": args.alpha,
@@ -157,7 +160,11 @@ def main():
                  f"{ineq['share of positions with gap < -0.01']:.4f}"},
         {"check": "green fraction", "statement": "green fraction at rho 0 against the average q_t (reported only)",
          "value": ineq["green fraction at rho 0"], "reference": qavg, "pass": "",
-         "note": f"difference {ineq['green fraction at rho 0'] - qavg:+.4f}"}]
+         "note": f"difference {ineq['green fraction at rho 0'] - qavg:+.4f}"},
+        {"check": "candidates", "statement": f"share of positions with exactly K = {llm.K} candidates, all different "
+                                             f"from y_t and from one another",
+         "value": cand_ok, "reference": 1.0, "pass": cand_ok == 1.0,
+         "note": f"{cand.shape[0] * cand.shape[1]} positions"}]
 
     write_csv(res_dir / "miss_rates.csv", rows)
     write_csv(res_dir / "rho_half.csv",

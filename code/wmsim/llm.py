@@ -5,8 +5,8 @@ C4 realnewslike validation documents (streamed) with at least 250 tokens. genera
 temperature 1 (no top-k or top-p, EOS suppressed) under any logits processor; base_law() is the teacher-forced p_t.
 posterior(): M shared Bernoulli(gamma) lists B_m; at a position with emitted token y, U_m = sum_v B_m(v) p_t(v),
 w_m = e^{delta B_m(y)} / (1 + (e^delta - 1) U_m) and g_t(v) = sum_m w_m B_m(v) / sum_m w_m for v = y and the K = 20
-likeliest tokens under p_t; q_t = mean_m e^delta U_m / (1 + (e^delta - 1) U_m) is the left side of inequality (2) and
-gamma - (e^{-delta} - 1) gamma (1 - gamma) (1 - sum_v p_t(v)^2) its right side.
+likeliest tokens under p_t other than y (the candidates); q_t = mean_m e^delta U_m / (1 + (e^delta - 1) U_m) is the
+left side of inequality (2) and gamma - (e^{-delta} - 1) gamma (1 - gamma) (1 - sum_v p_t(v)^2) its right side.
 Attackers edit positions in rank order (budget j edits the ranks below j) and replace y_t only by a candidate other
 than y_t: random (uniform positions, uniform candidate) and key-blind (z_t = the candidate with the smallest g_t,
 positive gains g_t(y_t) - g_t(z_t), largest first). The key holder is scheme-specific. Detector: green count >= tau =
@@ -86,7 +86,8 @@ def posterior(p, y, chunks, gamma, delta):
     """At P positions with base law p (P, V) and emitted tokens y (P,), over the lists in chunks: the K candidates
     (P, K), likeliest first; g (P, K + 1), the posterior that a token is green, for [y, candidates]; q_t (P,); and the
     right side of inequality (2) (P,)."""
-    cand = p.topk(K, dim=-1).indices
+    top = p.topk(K + 1, dim=-1).indices
+    cand = top.gather(1, (top == y[:, None]).to(torch.int8).argsort(dim=-1, stable=True)[:, :K])  # y_t last, dropped
     idx, e = torch.cat([y[:, None], cand], 1), math.exp(delta)
     num = den = qsum = 0.0
     M = 0
