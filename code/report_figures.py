@@ -93,7 +93,7 @@ def miss_rate(data, out):
     assert np.allclose(avg, column(ceil, "ceiling_q_avg"), rtol=1e-6, atol=1e-15)  # the run's own formula
     lo, hi = q_min_range(run / "positions.npz")
     assert round(lo, 4) == round(hi, 4) == GAMMA, (lo, hi)
-    assert all(bound(r, tau_n, hi) == 1.0 for r in rho)  # Section 4's bound with q_min is 1 at every rho: not drawn
+    assert all(bound(r, tau_n, hi) == 1.0 for r in rho)  # Section 4's bound with q_min is 1 at every rho
     per_text = table(data / "2026-11-17-llm-bound-per-text" / "ceiling.csv")
     assert np.allclose(column(per_text, "rho"), rho)
     ceiling = np.minimum(column(per_text, "combined_ceiling"), 1.0)
@@ -103,10 +103,10 @@ def miss_rate(data, out):
     half = rho[i - 1] + (rho[i] - rho[i - 1]) * (0.5 - ceiling[i - 1]) / (ceiling[i] - ceiling[i - 1])
     print(f"exact q_min in [{lo:.7f}, {hi:.7f}] (the simulated lists gave {ceil[0]['q_min'][:6]}), tau/n {tau_n}, "
           f"average q {q_avg:.4f}; per-text ceiling {np.round(ceiling[:5], 3).tolist()}, reaches 1/2 at rho {half:.3f}")
-    ax.plot(rho, ceiling, color=INK, lw=1.4, ls="--",
-            label="bound with each text's own average\ngreen probability (our derivation)")
-    ax.plot(rho, avg, color=INK, lw=1.4, ls=":",
-            label="Section 4 formula with the overall\naverage $\\bar q$ (not a valid bound)")
+    # two bound lines (user, 2026-12-09): Section 4's bound with q_min, and the per-text bound, which uses each text's
+    # own average q. The Section 4 formula with the overall average q (avg above) is not a valid bound: not drawn.
+    ax.plot(rho, np.ones_like(rho), color=INK, lw=1.4, ls=":", zorder=5, label=r"$q_{\min}$")
+    ax.plot(rho, ceiling, color=INK, lw=1.4, ls="--", label=r"$q_{\mathrm{avg}}$")
     ax.axhline(0.5, color=INK2, lw=0.7, zorder=1, label="half of the texts missed")
     ax.set_ylim(-0.02, 1.04)
     finish(fig, ax, "miss rate (share of the 500 texts not flagged)", out, "miss_rate")
