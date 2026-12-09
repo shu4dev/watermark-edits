@@ -75,7 +75,7 @@ for tests that use those counts, not for every detector. A text-aware attack rul
 subset of C4) by 200 tokens under the watermark, with gamma = 0.25 and delta = 2. Three attackers then edit each text
 within the same budget of floor(rho n) substitutions, and the green-count detector, at a false-positive rate of 1e-3,
 flags the edited text or misses it. An attacker may replace a token only by one of the 20 likeliest tokens at that
-position.
+position other than the token itself.
 
 - Random: random positions, a random candidate.
 - Key-blind: it knows the model's probabilities, gamma and delta, but not the key. From the emitted token it computes
@@ -91,11 +91,15 @@ Edit fraction at which half of the 500 texts are missed (seed 0):
 
 | scheme | random | key-blind | key holder | share of the key's value |
 |---|---|---|---|---|
-| report's scheme, independent lists | 0.641 | 0.385 | 0.214 | 0.60 |
+| report's scheme, independent lists | 0.642 | 0.385 | 0.214 | 0.60 |
 | published scheme, list seeded by the previous token | 0.388 | 0.252 | 0.104 | 0.48 |
 
 The share is (random - key-blind) / (random - key holder). It is 0 if knowing the model is useless to the attacker and
 1 if it is worth as much as the key.
+
+The published-scheme rows in this part come from commit 7e270bd. There the candidates were the 20 likeliest tokens
+with the token itself removed, which left 19 at most positions. The report's-scheme rows were rerun with the current
+rule; only the random attacker's numbers moved (0.641 to 0.642 here, 1432 to 1460 below).
 
 Three more results from the same runs:
 
@@ -115,11 +119,11 @@ meaning. Median over the 500 texts, at the edit fraction where each attacker def
 
 | scheme | before any edit | random | key-blind | key holder |
 |---|---|---|---|---|
-| report's scheme, independent lists | 26.7 | 1432 | 134 | 104 |
+| report's scheme, independent lists | 26.7 | 1460 | 134 | 104 |
 | published scheme, list seeded by the previous token | 25.3 | 494 | 80 | 55 |
 
 At equal budgets the key-blind attacker's edits read the most natural of the three, because it swaps in tokens the
-model itself favours. At rho = 0.3 under the report's scheme its median is 100, against 150 for the key holder and 317
+model itself favours. At rho = 0.3 under the report's scheme its median is 100, against 150 for the key holder and 323
 for random edits.
 
 A bound from each text's own average q_t. `llm_bound_per_text.py` tests a replacement for q_min on the saved arrays of
