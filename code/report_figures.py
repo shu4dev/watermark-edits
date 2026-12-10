@@ -1,10 +1,10 @@
 """Figures for Section 5 of the report, redrawn from the saved real-model run of the report's scheme (an independent
 green list at every position): the report's names for the attackers and its symbols, sized to be included at 0.75 of
 the report's 7-inch text width. The LaTeX captions carry the explanation. Reads
-data/results/2026-11-16-llm-blind-attack/report/, data/results/2026-11-17-llm-bound-per-text/ and
-data/results/2026-11-17-llm-text-quality/report/; needs no GPU.
+data/results/2026-11-16-llm-blind-attack/report/, data/results/2026-11-17-llm-bound-per-text/,
+data/results/2026-12-09-llm-optimal-detector/ and data/results/2026-11-17-llm-text-quality/report/; needs no GPU.
 
-    uv run python code/report_figures.py      # writes miss_rate and perplexity, as .pdf and .png, to --out
+    uv run python code/report_figures.py      # writes miss_rate, miss_rate_optimal and perplexity (.pdf, .png) to --out
 """
 import argparse
 import csv
@@ -83,10 +83,20 @@ def finish(fig, ax, ylabel, out, name):
     plt.close(fig)
 
 
-def miss_rate(data, out):
+def miss_rate(data, out, optimal=False):
+    """The three attackers against one detector, with the two bound lines. optimal=False: the green-count detector,
+    the report's figure. optimal=True (user, 2026-12-10): the same texts and attackers against the optimal detector T
+    of 2026-12-09-llm-optimal-detector, written as miss_rate_optimal. The two bound lines are proved for the green
+    count only; against T the assertion below checks them on these three attackers, which are not tuned to T."""
     fig, ax = plt.subplots(figsize=(5.25, 4.4))
     run = data / "2026-11-16-llm-blind-attack" / "report"
     rows, ceil = table(run / "miss_rates.csv"), table(run / "ceilings.csv")
+    if optimal:
+        both = table(data / "2026-12-09-llm-optimal-detector" / "miss_rates.csv")
+        for key, *_ in ATTACKERS:  # that run's green-count rows are the report run's rows: same texts and attackers
+            assert np.array_equal(column([r for r in both if r["detector"] == "green count"], "miss_rate", key),
+                                  column(rows, "miss_rate", key)), key
+        rows = [r for r in both if r["detector"] == "optimal T"]
     attackers(ax, rows, "miss_rate", "ci_lo", "ci_hi")
     rho, tau_n, q_avg = column(ceil, "rho"), float(ceil[0]["tau_over_T"]), float(ceil[0]["q_avg"])
     avg = np.array([bound(r, tau_n, q_avg) for r in rho])
@@ -105,11 +115,18 @@ def miss_rate(data, out):
           f"average q {q_avg:.4f}; per-text ceiling {np.round(ceiling[:5], 3).tolist()}, reaches 1/2 at rho {half:.3f}")
     # two bound lines (user, 2026-12-09): Section 4's bound with q_min, and the per-text bound, which uses each text's
     # own average q. The Section 4 formula with the overall average q (avg above) is not a valid bound: not drawn.
-    ax.plot(rho, np.ones_like(rho), color=INK, lw=1.4, ls=":", zorder=5, label=r"$q_{\min}$")
-    ax.plot(rho, ceiling, color=INK, lw=1.4, ls="--", label=r"$q_{\mathrm{avg}}$")
+    q_min, q_avg = r"$q_{\min}$", r"$q_{\mathrm{avg}}$"
+    if optimal:
+        q_min, q_avg = (r"$d(\gamma + \rho \,\|\,$" + q + "$)$" for q in (q_min, q_avg))
+    ax.plot(rho, np.ones_like(rho), color=INK, lw=1.4, ls=":", zorder=5, label=q_min)
+    ax.plot(rho, ceiling, color=INK, lw=1.4, ls="--", label=q_avg)
     ax.axhline(0.5, color=INK2, lw=0.7, zorder=1, label="half of the texts missed")
     ax.set_ylim(-0.02, 1.04)
-    finish(fig, ax, "miss rate (share of the 500 texts not flagged)", out, "miss_rate")
+    if optimal:
+        finish(fig, ax, "miss rate of the optimal detector\n(share of the 500 texts not flagged)", out,
+               "miss_rate_optimal")
+    else:
+        finish(fig, ax, "miss rate (share of the 500 texts not flagged)", out, "miss_rate")
 
 
 def perplexity(data, out):
@@ -138,6 +155,7 @@ def main():
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     miss_rate(args.data, args.out)
+    miss_rate(args.data, args.out, optimal=True)
     perplexity(args.data, args.out)
 
 
