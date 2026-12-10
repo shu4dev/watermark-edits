@@ -55,10 +55,11 @@ def q_min_range(path):
     return GAMMA, float((GAMMA + (1 - GAMMA) * f).min())
 
 
-def attackers(ax, rows, mid, lo, hi):
+def attackers(ax, rows, mid, lo, hi, bands=True):
     for key, label, color, marker in ATTACKERS:
         rho = column(rows, "rho", key)
-        ax.fill_between(rho, column(rows, lo, key), column(rows, hi, key), color=color, alpha=0.15, lw=0)
+        if bands:
+            ax.fill_between(rho, column(rows, lo, key), column(rows, hi, key), color=color, alpha=0.15, lw=0)
         ax.plot(rho, column(rows, mid, key), color=color, lw=1.4, marker=marker, ms=3.2, mec="white", mew=0.5,
                 label=label)
 
@@ -87,7 +88,10 @@ def miss_rate(data, out, optimal=False):
     """The three attackers against one detector, with the two bound lines. optimal=False: the green-count detector,
     the report's figure. optimal=True (user, 2026-12-10): the same texts and attackers against the optimal detector T
     of 2026-12-09-llm-optimal-detector, written as miss_rate_optimal. The two bound lines are proved for the green
-    count only; against T the assertion below checks them on these three attackers, which are not tuned to T."""
+    count only; against T the assertion below checks them on these three attackers, which are not tuned to T. In that
+    figure, in place of the interval bands, the area under each curve is shaded in the curve's colour (grey under the
+    dashed bound) from 0 to the edit fraction where the curve reaches a miss rate of 1/2, with a dotted line down to
+    the axis at that edit fraction."""
     fig, ax = plt.subplots(figsize=(5.25, 4.4))
     run = data / "2026-11-16-llm-blind-attack" / "report"
     rows, ceil = table(run / "miss_rates.csv"), table(run / "ceilings.csv")
@@ -97,7 +101,7 @@ def miss_rate(data, out, optimal=False):
             assert np.array_equal(column([r for r in both if r["detector"] == "green count"], "miss_rate", key),
                                   column(rows, "miss_rate", key)), key
         rows = [r for r in both if r["detector"] == "optimal T"]
-    attackers(ax, rows, "miss_rate", "ci_lo", "ci_hi")
+    attackers(ax, rows, "miss_rate", "ci_lo", "ci_hi", bands=not optimal)
     rho, tau_n, q_avg = column(ceil, "rho"), float(ceil[0]["tau_over_T"]), float(ceil[0]["q_avg"])
     avg = np.array([bound(r, tau_n, q_avg) for r in rho])
     assert np.allclose(avg, column(ceil, "ceiling_q_avg"), rtol=1e-6, atol=1e-15)  # the run's own formula
@@ -117,6 +121,15 @@ def miss_rate(data, out, optimal=False):
     # own average q. The Section 4 formula with the overall average q (avg above) is not a valid bound: not drawn.
     q_min, q_avg = r"$q_{\min}$", r"$q_{\mathrm{avg}}$"
     if optimal:
+        for name, curve, color in [("per-text bound", ceiling, INK)] + [
+                (k, column(rows, "miss_rate", k), c) for k, _, c, _ in reversed(ATTACKERS)]:
+            j = int(np.argmax(curve >= 0.5))  # first grid point at or above 1/2; the crossing is interpolated
+            half_at = rho[j - 1] + (rho[j] - rho[j - 1]) * (0.5 - curve[j - 1]) / (curve[j] - curve[j - 1])
+            fine = np.linspace(0, half_at, 801)
+            ax.fill_between(fine, 0, np.interp(fine, rho, curve), color=color, alpha=0.12 if color == INK else 0.28,
+                            lw=0, zorder=0)
+            ax.plot([half_at, half_at], [0, 0.5], color=color, lw=0.8, ls=":", zorder=1)
+            print(f"  {name}: miss rate 1/2 at rho {half_at:.3f}")
         q_min, q_avg = (r"$d(\gamma + \rho \,\|\,$" + q + "$)$" for q in (q_min, q_avg))
     ax.plot(rho, np.ones_like(rho), color=INK, lw=1.4, ls=":", zorder=5, label=q_min)
     ax.plot(rho, ceiling, color=INK, lw=1.4, ls="--", label=q_avg)
