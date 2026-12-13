@@ -4,7 +4,7 @@ the report's 7-inch text width. The LaTeX captions carry the explanation. Reads
 data/results/2026-11-16-llm-blind-attack/report/, data/results/2026-11-17-llm-bound-per-text/,
 data/results/2026-12-09-llm-optimal-detector/ and data/results/2026-11-17-llm-text-quality/report/; needs no GPU.
 
-    uv run python code/report_figures.py      # writes miss_rate, miss_rate_optimal and perplexity (.pdf, .png) to --out
+    uv run python code/report_figures.py      # writes miss_rate, miss_rate_optimal, miss_rate_shaded and perplexity to --out
 """
 import argparse
 import csv
@@ -84,14 +84,16 @@ def finish(fig, ax, ylabel, out, name):
     plt.close(fig)
 
 
-def miss_rate(data, out, optimal=False):
+def miss_rate(data, out, optimal=False, shaded=False):
     """The three attackers against one detector, with the two bound lines. optimal=False: the green-count detector,
     the report's figure. optimal=True (user, 2026-12-10): the same texts and attackers against the optimal detector T
     of 2026-12-09-llm-optimal-detector, written as miss_rate_optimal. The two bound lines are proved for the green
-    count only; against T the assertion below checks them on these three attackers, which are not tuned to T. In that
-    figure, in place of the interval bands, the area under each curve is shaded in the curve's colour (grey under the
-    dashed bound) from 0 to the edit fraction where the curve reaches a miss rate of 1/2, with a dotted line down to
-    the axis at that edit fraction."""
+    count only; against T the assertion below checks them on these three attackers, which are not tuned to T.
+    shaded=True, the slides' style, always on with optimal: in place of the interval bands, the area under each curve
+    is shaded in the curve's colour (grey under the dashed bound) from 0 to the edit fraction where the curve reaches a
+    miss rate of 1/2, with a dotted line down to the axis there. For the green count it is written as miss_rate_shaded
+    (user, 2026-12-13)."""
+    shaded = shaded or optimal
     fig, ax = plt.subplots(figsize=(5.25, 4.4))
     run = data / "2026-11-16-llm-blind-attack" / "report"
     rows, ceil = table(run / "miss_rates.csv"), table(run / "ceilings.csv")
@@ -101,7 +103,7 @@ def miss_rate(data, out, optimal=False):
             assert np.array_equal(column([r for r in both if r["detector"] == "green count"], "miss_rate", key),
                                   column(rows, "miss_rate", key)), key
         rows = [r for r in both if r["detector"] == "optimal T"]
-    attackers(ax, rows, "miss_rate", "ci_lo", "ci_hi", bands=not optimal)
+    attackers(ax, rows, "miss_rate", "ci_lo", "ci_hi", bands=not shaded)
     rho, tau_n, q_avg = column(ceil, "rho"), float(ceil[0]["tau_over_T"]), float(ceil[0]["q_avg"])
     avg = np.array([bound(r, tau_n, q_avg) for r in rho])
     assert np.allclose(avg, column(ceil, "ceiling_q_avg"), rtol=1e-6, atol=1e-15)  # the run's own formula
@@ -120,7 +122,7 @@ def miss_rate(data, out, optimal=False):
     # two bound lines (user, 2026-12-09): Section 4's bound with q_min, and the per-text bound, which uses each text's
     # own average q. The Section 4 formula with the overall average q (avg above) is not a valid bound: not drawn.
     q_min, q_avg = r"$q_{\min}$", r"$q_{\mathrm{avg}}$"
-    if optimal:
+    if shaded:
         for name, curve, color in [("per-text bound", ceiling, INK)] + [
                 (k, column(rows, "miss_rate", k), c) for k, _, c, _ in reversed(ATTACKERS)]:
             j = int(np.argmax(curve >= 0.5))  # first grid point at or above 1/2; the crossing is interpolated
@@ -139,7 +141,8 @@ def miss_rate(data, out, optimal=False):
         finish(fig, ax, "miss rate of the optimal detector\n(share of the 500 texts not flagged)", out,
                "miss_rate_optimal")
     else:
-        finish(fig, ax, "miss rate (share of the 500 texts not flagged)", out, "miss_rate")
+        finish(fig, ax, "miss rate (share of the 500 texts not flagged)", out,
+               "miss_rate_shaded" if shaded else "miss_rate")
 
 
 def perplexity(data, out):
@@ -169,6 +172,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     miss_rate(args.data, args.out)
     miss_rate(args.data, args.out, optimal=True)
+    miss_rate(args.data, args.out, shaded=True)
     perplexity(args.data, args.out)
 
 
